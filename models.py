@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass, field
 from difflib import get_close_matches
-from typing import List, Optional, Tuple
 
 GLOBAL_CLOCK_COUNTER = 0
 
@@ -15,7 +14,7 @@ class Clock:
     size: int
     progress: int = 0
     persist: bool = False
-    color_seed: Optional[int] = None  # For consistent coloring
+    color_seed: int | None = None  # For consistent coloring
 
     def __post_init__(self):
         assert 1 <= self.size <= 20, "Clock size must be between 1 and 20"
@@ -42,8 +41,8 @@ class Clock:
 class UserState:
     """Manages clocks and history for a user."""
 
-    clocks: List[Clock] = field(default_factory=list)
-    history: List[Tuple[str, dict]] = field(default_factory=list)
+    clocks: list[Clock] = field(default_factory=list)
+    history: list[tuple[str, dict]] = field(default_factory=list)
 
     def add_clock(self, clock: Clock) -> None:
         """Add clock and record in history."""
@@ -66,7 +65,7 @@ class UserState:
             clock.name.lower().strip() == name_normalized for clock in self.clocks
         )
 
-    def find_clock(self, query: str) -> Optional[Clock]:
+    def find_clock(self, query: str) -> Clock | None:
         """Find clock using fuzzy matching."""
         if not self.clocks:
             return None
@@ -96,7 +95,7 @@ class UserState:
 
         return None
 
-    def tick_clock(self, query: str, amount: int = 1) -> Optional[Clock]:
+    def tick_clock(self, query: str, amount: int = 1) -> Clock | None:
         """Tick a clock and record action."""
         clock = self.find_clock(query)
         if clock:
@@ -134,7 +133,7 @@ class UserState:
 
         return True
 
-    def clear_non_persistent(self) -> Tuple[int, List[Clock]]:
+    def clear_non_persistent(self) -> tuple[int, list[Clock]]:
         """Remove all non-persistent clocks and return count and removed clocks."""
         removed = [c for c in self.clocks if not c.persist]
         self.clocks = [c for c in self.clocks if c.persist]

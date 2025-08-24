@@ -1,10 +1,10 @@
 """SVG rendering for Blades in the Dark clocks."""
 
 import math
-from typing import List, Optional
 
 import cairosvg
 import seaborn as sns
+
 from models import Clock
 
 
@@ -27,7 +27,7 @@ class ClockRenderer:
         rgb_int = tuple(int(c * 255) for c in rgba[:3])
         return f"#{rgb_int[0]:02x}{rgb_int[1]:02x}{rgb_int[2]:02x}"
 
-    def generate_svg(self, clocks: List[Clock]) -> Optional[str]:
+    def generate_svg(self, clocks: list[Clock]) -> str | None:
         """Generate SVG representation of all clocks."""
         if not clocks:
             return None

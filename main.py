@@ -1,9 +1,4 @@
-"""Main Telegram bot controller for Blades in the Dark clocks."""
-
-import asyncio
 import io
-import re
-from typing import Dict
 
 from telegram import Update
 from telegram.ext import (
@@ -23,7 +18,7 @@ class ClockBot:
 
     def __init__(self, token: str, send_svg: bool = False, transparent_bg: bool = True):
         self.application = Application.builder().token(token).build()
-        self.user_states: Dict[int, UserState] = {}
+        self.user_states: dict[int, UserState] = {}
         self.renderer = ClockRenderer()
         self.send_svg = send_svg  # Config flag for SVG vs PNG
         self.transparent_bg = transparent_bg  # Config flag for transparent background
@@ -102,7 +97,10 @@ class ClockBot:
         help_text += "`/clear --all`\n"
 
         help_text += "\n**Notes:**\n"
-        help_text += "• Use fuzzy matching for clock names (e.g., 'fire' matches 'Room catches on fire')\n"
+        help_text += (
+            "• Use fuzzy matching for clock names",
+            "(e.g., 'fire' matches 'Room catches on fire')\n",
+        )
         help_text += "• Persistent clocks (--persist) survive /clear --all\n"
         help_text += "• Default clock size is 4 segments\n"
 

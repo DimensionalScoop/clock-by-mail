@@ -1,8 +1,6 @@
-"""Comprehensive test suite for Blades in the Dark clock bot."""
-
-import os
-import pytest
 from pathlib import Path
+
+import pytest
 
 from models import Clock, UserState
 from renderer import ClockRenderer
