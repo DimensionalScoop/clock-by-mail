@@ -268,7 +268,7 @@ class TestClockRenderer:
     def test_clock_colors(self):
         renderer = ClockRenderer()
 
-        # Test color generation
+        # Test color generation with different counts
         color1 = renderer._get_clock_color(0, 3)
         color2 = renderer._get_clock_color(1, 3)
         color3 = renderer._get_clock_color(2, 3)
@@ -283,6 +283,11 @@ class TestClockRenderer:
             assert color.startswith("#")
             assert len(color) == 7
             int(color[1:], 16)  # Should not raise exception
+
+        # Test single clock case
+        single_color = renderer._get_clock_color(0, 1)
+        assert single_color.startswith("#")
+        assert len(single_color) == 7
 
     def test_save_svg_file(self):
         clocks = [Clock("Save Test", 4, progress=2)]

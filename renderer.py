@@ -27,7 +27,8 @@ class ClockRenderer:
         if total_clocks == 1:
             hue = 0.6  # Blue for single clock
         else:
-            hue = clock_index / max(total_clocks - 1, 1)  # Spread across hue spectrum
+            # Ensure we don't divide by zero and spread colors across full spectrum
+            hue = (clock_index / total_clocks) % 1.0
 
         # Muted colors: moderate saturation, good lightness
         saturation = 0.6

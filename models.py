@@ -55,6 +55,8 @@ class UserState:
         return any(
             clock.name.lower().strip() == name_normalized for clock in self.clocks
         )
+
+    def find_clock(self, query: str) -> Optional[Clock]:
         """Find clock using fuzzy matching."""
         if not self.clocks:
             return None

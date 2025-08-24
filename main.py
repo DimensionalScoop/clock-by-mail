@@ -72,6 +72,8 @@ class ClockBot:
                 cleaned_args.append(arg)
 
         return cleaned_args, persist
+
+    def _get_user_state(self, user_id: int) -> UserState:
         """Get or create user state."""
         if user_id not in self.user_states:
             self.user_states[user_id] = UserState()
