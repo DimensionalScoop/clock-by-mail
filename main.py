@@ -18,7 +18,10 @@ class ClockBot:
 
     def __init__(self, token: str, send_svg: bool = False, transparent_bg: bool = True):
         self.application = Application.builder().token(token).build()
-        self.user_states: dict[int, UserState] = {}
+        # Store group states per chat_id (shared among all users in the group)
+        self.group_states: dict[int, UserState] = {}
+        # Store private chat states per user_id (for private messages)
+        self.private_states: dict[int, UserState] = {}
         self.renderer = ClockRenderer()
         self.send_svg = send_svg  # Config flag for SVG vs PNG
         self.transparent_bg = transparent_bg  # Config flag for transparent background
@@ -72,17 +75,31 @@ class ClockBot:
 
         return cleaned_args, persist
 
-    def _get_user_state(self, user_id: int) -> UserState:
-        """Get or create user state."""
-        if user_id not in self.user_states:
-            self.user_states[user_id] = UserState()
-        return self.user_states[user_id]
+    def _get_chat_state(self, update: Update) -> UserState:
+        """
+        Get or create state for the chat.
+        - Group chats: shared state among all users
+        - Private chats: individual state per user
+        """
+        chat_id = update.effective_chat.id
+        user_id = update.effective_user.id
+
+        if update.effective_chat.type in ["group", "supergroup"]:
+            # Group chat - shared state for all users
+            if chat_id not in self.group_states:
+                self.group_states[chat_id] = UserState()
+            return self.group_states[chat_id]
+        else:
+            # Private chat - individual state per user
+            if user_id not in self.private_states:
+                self.private_states[user_id] = UserState()
+            return self.private_states[user_id]
 
     async def show_help(
         self, update: Update, context: ContextTypes.DEFAULT_TYPE
     ) -> None:
         """Show help message with all available commands."""
-        help_text = "🎲 **Blades in the Dark Clock Bot**\n\n"
+        help_text = "**Blades in the Dark Clock Bot**\n\n"
         help_text += "**Available Commands:**\n"
 
         # Group similar commands
@@ -99,10 +116,7 @@ class ClockBot:
         help_text += "`/clear --all`\n"
 
         help_text += "\n**Notes:**\n"
-        help_text += (
-            "• Use fuzzy matching for clock names",
-            "(e.g., 'fire' matches 'Room catches on fire')\n",
-        )
+        help_text += "• Use fuzzy matching for clock names (e.g., 'fire' matches 'Room catches on fire')\n"
         help_text += "• Persistent clocks (--persist) survive /clear --all\n"
         help_text += "• Default clock size is 4 segments\n"
 
@@ -140,18 +154,25 @@ class ClockBot:
             return
 
         name = " ".join(name_parts)
-        user_state = self._get_user_state(update.effective_user.id)
+        chat_state = self._get_chat_state(update)
 
         # Check for exact duplicate names (case insensitive, stripped)
-        if user_state.has_clock_exact(name):
+        if chat_state.has_clock_exact(name):
             await update.message.reply_text(f"Clock '{name}' already exists")
             return
 
         try:
-            n_clocks = len(user_state.clocks)
+            n_clocks = len(chat_state.clocks)
             clock = Clock(name=name, size=size, persist=persist, color_seed=n_clocks)
-            user_state.add_clock(clock)
-            await self._send_clock_image(update, user_state)
+            chat_state.add_clock(clock)
+
+            # Add user info to response for group chats
+            user_info = ""
+            if update.effective_chat.type in ["group", "supergroup"]:
+                user_info = f" (by {update.effective_user.first_name})"
+
+            await update.message.reply_text(f"Created clock '{name}'{user_info}")
+            await self._send_clock_image(update, chat_state)
         except AssertionError as e:
             await update.message.reply_text(f"Error: {e}")
 
@@ -177,23 +198,37 @@ class ClockBot:
             await update.message.reply_text("Clock name is required")
             return
 
-        user_state = self._get_user_state(update.effective_user.id)
-        clock = user_state.tick_clock(clock_query, amount)
+        chat_state = self._get_chat_state(update)
+        clock = chat_state.tick_clock(clock_query, amount)
 
         if not clock:
             await update.message.reply_text(f"Clock matching '{clock_query}' not found")
             return
 
-        await self._send_clock_image(update, user_state)
+        # Add user info to response for group chats
+        user_info = ""
+        if update.effective_chat.type in ["group", "supergroup"]:
+            user_info = f" (by {update.effective_user.first_name})"
+
+        await update.message.reply_text(
+            f"Advanced clock '{clock.name}' by {amount}{user_info}"
+        )
+        await self._send_clock_image(update, chat_state)
 
     async def undo_action(
         self, update: Update, context: ContextTypes.DEFAULT_TYPE
     ) -> None:
         """Handle /undo command."""
-        user_state = self._get_user_state(update.effective_user.id)
+        chat_state = self._get_chat_state(update)
 
-        if user_state.undo_last_action():
-            await self._send_clock_image(update, user_state)
+        if chat_state.undo_last_action():
+            # Add user info to response for group chats
+            user_info = ""
+            if update.effective_chat.type in ["group", "supergroup"]:
+                user_info = f" (by {update.effective_user.first_name})"
+
+            await update.message.reply_text(f"Undid last action{user_info}")
+            await self._send_clock_image(update, chat_state)
         else:
             await update.message.reply_text("Nothing to undo")
 
@@ -201,15 +236,25 @@ class ClockBot:
         self, update: Update, context: ContextTypes.DEFAULT_TYPE
     ) -> None:
         """Handle /clear, /remove, /rm, /delete commands."""
-        user_state = self._get_user_state(update.effective_user.id)
+        chat_state = self._get_chat_state(update)
 
         if context.args and context.args[0] in ["--all", "—all"]:
-            count, removed = user_state.clear_non_persistent()
-            await update.message.reply_text(f"Removed {count} non-persistent clocks")
+            count, removed = chat_state.clear_non_persistent()
+            user_info = ""
+            if update.effective_chat.type in ["group", "supergroup"]:
+                user_info = f" (by {update.effective_user.first_name})"
+            await update.message.reply_text(
+                f"Removed {count} non-persistent clocks{user_info}"
+            )
         elif context.args:
             clock_name = " ".join(context.args)
-            if user_state.remove_clock(clock_name):
-                await update.message.reply_text(f"Removed clock '{clock_name}'")
+            if chat_state.remove_clock(clock_name):
+                user_info = ""
+                if update.effective_chat.type in ["group", "supergroup"]:
+                    user_info = f" (by {update.effective_user.first_name})"
+                await update.message.reply_text(
+                    f"Removed clock '{clock_name}'{user_info}"
+                )
             else:
                 await update.message.reply_text(f"Clock '{clock_name}' not found")
         else:
@@ -218,15 +263,15 @@ class ClockBot:
             )
             return
 
-        await self._send_clock_image(update, user_state)
+        await self._send_clock_image(update, chat_state)
 
-    async def _send_clock_image(self, update: Update, user_state: UserState) -> None:
+    async def _send_clock_image(self, update: Update, chat_state: UserState) -> None:
         """Generate and send clock visualization."""
-        if not user_state.clocks:
+        if not chat_state.clocks:
             await update.message.reply_text("No clocks to display")
             return
 
-        svg_content = self.renderer.generate_svg(user_state.clocks)
+        svg_content = self.renderer.generate_svg(chat_state.clocks)
         if svg_content:
             if self.send_svg:
                 # Send as SVG document
