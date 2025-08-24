@@ -1,3 +1,6 @@
+"""Comprehensive test suite for Blades in the Dark clock bot."""
+
+import os
 import pytest
 from pathlib import Path
 
@@ -338,7 +341,7 @@ class TestClockRenderer:
 
     def test_wide_layout(self):
         """Test layout with many clocks in one row."""
-        clocks = [Clock(f"Clock {i}", 4, progress=i) for i in range(6)]
+        clocks = [Clock(f"Clock {i}", 4, progress=min(i, 4)) for i in range(6)]
         svg = self.renderer.generate_svg(clocks)
 
         # Should contain all clocks

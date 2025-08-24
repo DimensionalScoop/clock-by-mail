@@ -26,6 +26,7 @@ class ClockBot:
             ("create", self.create_clock),
             ("new", self.create_clock),
             ("c", self.create_clock),
+            ("clock", self.create_clock),
             ("tick", self.tick_clock),
             ("undo", self.undo_action),
             ("clear", self.clear_clocks),

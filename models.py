@@ -62,11 +62,18 @@ class UserState:
 
         # Fuzzy match with minimum similarity threshold
         matches = get_close_matches(
-            query.lower(), [name.lower() for name in names], n=1, cutoff=0.6
+            query.lower(), [name.lower() for name in names], n=1, cutoff=0.3
         )
         if matches:
             matched_name = names[[name.lower() for name in names].index(matches[0])]
             return next(clock for clock in self.clocks if clock.name == matched_name)
+
+        # Try substring matching as fallback
+        substring_matches = [
+            clock for clock in self.clocks if query.lower() in clock.name.lower()
+        ]
+        if len(substring_matches) == 1:
+            return substring_matches[0]
 
         return None
 
