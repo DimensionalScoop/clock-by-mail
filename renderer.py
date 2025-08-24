@@ -1,16 +1,10 @@
 """SVG rendering for Blades in the Dark clocks."""
 
-import colorsys
 import math
 from typing import List, Optional
 
-try:
-    import cairosvg
-
-    HAS_CAIRO = True
-except ImportError:
-    HAS_CAIRO = False
-
+import cairosvg
+import seaborn as sns
 from models import Clock
 
 
@@ -23,16 +17,14 @@ class ClockRenderer:
     MARGIN = 20
 
     def _get_clock_color(self, clock: Clock) -> str:
-        """Generate a consistent color for a clock based on its name."""
-        # Use the clock's color seed for consistent coloring
-        hue = (clock.color_seed / 1000.0) % 1.0
+        """Generate a consistent color for a clock based on its name using matplotlib colormaps."""
+        colormap = sns.color_palette("deep", 10)
 
-        # Muted colors: moderate saturation, good lightness
-        saturation = 0.6
-        lightness = 0.5
+        # Get the color from the colormap
+        rgba = colormap[int(clock.color_seed % 10)]
 
-        rgb = colorsys.hls_to_rgb(hue, lightness, saturation)
-        rgb_int = tuple(int(c * 255) for c in rgb)
+        # Convert to hex format
+        rgb_int = tuple(int(c * 255) for c in rgba[:3])
         return f"#{rgb_int[0]:02x}{rgb_int[1]:02x}{rgb_int[2]:02x}"
 
     def generate_svg(self, clocks: List[Clock]) -> Optional[str]:
@@ -51,7 +43,7 @@ class ClockRenderer:
 
         svg_parts = [
             f'<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">',
-            "<style>text { font-family: Arial, sans-serif; font-size: 12px; text-anchor: middle; }</style>",
+            "<style>text { font-family: Zilla Slab, sans-serif; font-size: 14px; text-anchor: middle; }</style>",
         ]
 
         for row, group in enumerate(groups):
@@ -72,7 +64,7 @@ class ClockRenderer:
         # Outer circle
         parts.append(
             f'<circle cx="{center_x}" cy="{center_y}" r="{radius}" '
-            'fill="none" stroke="#333" stroke-width="2"/>'
+            'fill="lightgray" stroke="#333" stroke-width="2"/>'
         )
 
         # Segments
@@ -145,13 +137,12 @@ class ClockRenderer:
 
     def svg_to_png(self, svg_content: str, transparent_bg: bool = True) -> bytes:
         """Convert SVG to PNG bytes."""
-        if not HAS_CAIRO:
-            raise ImportError("cairosvg is required for PNG conversion")
-
         # Set background color based on transparency flag
-        background_color = "transparent" if transparent_bg else "white"
+        background_color = None if transparent_bg else "white"
         return cairosvg.svg2png(
-            bytestring=svg_content.encode("utf-8"), background_color=background_color
+            bytestring=svg_content.encode("utf-8"),
+            background_color=background_color,
+            scale=2.0,
         )
 
     def save_svg_to_file(self, svg_content: str, filename: str) -> None:

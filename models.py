@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from difflib import get_close_matches
 from typing import List, Optional, Tuple
 
+GLOBAL_CLOCK_COUNTER = 0
+
 
 @dataclass
 class Clock:
@@ -21,7 +23,10 @@ class Clock:
 
         # Generate color seed based on name if not provided
         if self.color_seed is None:
-            self.color_seed = hash(self.name) % 1000
+            global GLOBAL_CLOCK_COUNTER
+            self.color_seed = GLOBAL_CLOCK_COUNTER
+            GLOBAL_CLOCK_COUNTER += 1
+            # self.color_seed = hash(self.name) % 1000
 
     def tick(self, amount: int = 1) -> None:
         """Advance clock progress."""

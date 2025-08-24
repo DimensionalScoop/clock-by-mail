@@ -148,7 +148,8 @@ class ClockBot:
             return
 
         try:
-            clock = Clock(name=name, size=size, persist=persist)
+            n_clocks = len(user_state.clocks)
+            clock = Clock(name=name, size=size, persist=persist, color_seed=n_clocks)
             user_state.add_clock(clock)
             await self._send_clock_image(update, user_state)
         except AssertionError as e:
