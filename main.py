@@ -34,8 +34,10 @@ class ClockBot:
                 "Create a new clock: /c [size] [name] [--persist]",
             ),
             ("new", self.create_clock, "Create a new clock (alias for /create)"),
+            ("clock", self.create_clock, "Create a new clock (short form)"),
             ("c", self.create_clock, "Create a new clock (short form)"),
             ("tick", self.tick_clock, "Advance a clock: /tick [amount] [name]"),
+            ("t", self.tick_clock, "Advance a clock: /tick [amount] [name]"),
             ("undo", self.undo_action, "Undo the last action"),
             (
                 "clear",
@@ -91,7 +93,7 @@ class ClockBot:
                 help_text += f"/{cmd} - {self.commands[cmd]}\n"
 
         help_text += "\n**Examples:**\n"
-        help_text += "`/c 6 Room catches on fire --persist`\n"
+        help_text += "`/clock 6 Room catches on fire --persist`\n"
         help_text += "`/tick 2 fire`\n"
         help_text += "`/undo`\n"
         help_text += "`/clear --all`\n"
