@@ -1,0 +1,12 @@
+[project]
+name = "clock-by-mail"
+version = "0.1.0"
+description = "Telegram bot that manages and displays clocks for the RPG _Baldes in the Dark_"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "cairosvg>=2.8.2",
+    "pytest>=8.4.1",
+    "pytest-asyncio>=1.1.0",
+    "python-telegram-bot>=22.3",
+]
