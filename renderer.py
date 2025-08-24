@@ -22,13 +22,10 @@ class ClockRenderer:
     ROW_HEIGHT = 160
     MARGIN = 20
 
-    def _get_clock_color(self, clock_index: int, total_clocks: int) -> str:
-        """Generate a muted color for a clock based on its index."""
-        if total_clocks == 1:
-            hue = 0.6  # Blue for single clock
-        else:
-            # Ensure we don't divide by zero and spread colors across full spectrum
-            hue = (clock_index / total_clocks) % 1.0
+    def _get_clock_color(self, clock: Clock) -> str:
+        """Generate a consistent color for a clock based on its name."""
+        # Use the clock's color seed for consistent coloring
+        hue = (clock.color_seed / 1000.0) % 1.0
 
         # Muted colors: moderate saturation, good lightness
         saturation = 0.6
@@ -61,27 +58,16 @@ class ClockRenderer:
             for col, clock in enumerate(group):
                 x = self.MARGIN + col * self.CLOCK_SPACING + self.CLOCK_SIZE // 2
                 y = self.MARGIN + row * self.ROW_HEIGHT + self.CLOCK_SIZE // 2
-                # Calculate global clock index for consistent colors
-                global_index = sum(len(g) for g in groups[:row]) + col
-                svg_parts.append(
-                    self._render_clock(clock, x, y, global_index, len(clocks))
-                )
+                svg_parts.append(self._render_clock(clock, x, y))
 
         svg_parts.append("</svg>")
         return "".join(svg_parts)
 
-    def _render_clock(
-        self,
-        clock: Clock,
-        center_x: int,
-        center_y: int,
-        clock_index: int,
-        total_clocks: int,
-    ) -> str:
+    def _render_clock(self, clock: Clock, center_x: int, center_y: int) -> str:
         """Render a single clock as SVG elements."""
         radius = self.CLOCK_SIZE // 2
         parts = []
-        color = self._get_clock_color(clock_index, total_clocks)
+        color = self._get_clock_color(clock)
 
         # Outer circle
         parts.append(
@@ -157,19 +143,26 @@ class ClockRenderer:
 
         return path
 
-    def svg_to_png(self, svg_content: str) -> bytes:
+    def svg_to_png(self, svg_content: str, transparent_bg: bool = True) -> bytes:
         """Convert SVG to PNG bytes."""
         if not HAS_CAIRO:
             raise ImportError("cairosvg is required for PNG conversion")
-        return cairosvg.svg2png(bytestring=svg_content.encode("utf-8"))
+
+        # Set background color based on transparency flag
+        background_color = "transparent" if transparent_bg else "white"
+        return cairosvg.svg2png(
+            bytestring=svg_content.encode("utf-8"), background_color=background_color
+        )
 
     def save_svg_to_file(self, svg_content: str, filename: str) -> None:
         """Save SVG content to file."""
         with open(filename, "w") as f:
             f.write(svg_content)
 
-    def save_png_to_file(self, svg_content: str, filename: str) -> None:
+    def save_png_to_file(
+        self, svg_content: str, filename: str, transparent_bg: bool = True
+    ) -> None:
         """Save SVG as PNG file."""
-        png_data = self.svg_to_png(svg_content)
+        png_data = self.svg_to_png(svg_content, transparent_bg)
         with open(filename, "wb") as f:
             f.write(png_data)

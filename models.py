@@ -13,10 +13,15 @@ class Clock:
     size: int
     progress: int = 0
     persist: bool = False
+    color_seed: Optional[int] = None  # For consistent coloring
 
     def __post_init__(self):
         assert 1 <= self.size <= 20, "Clock size must be between 1 and 20"
         assert 0 <= self.progress <= self.size, "Progress must be within clock size"
+
+        # Generate color seed based on name if not provided
+        if self.color_seed is None:
+            self.color_seed = hash(self.name) % 1000
 
     def tick(self, amount: int = 1) -> None:
         """Advance clock progress."""
@@ -43,7 +48,7 @@ class UserState:
     def remove_clock(self, name: str) -> bool:
         """Remove clock by name."""
         for i, clock in enumerate(self.clocks):
-            if clock.name == name:
+            if clock.name.lower().strip() == name.lower().strip():
                 removed = self.clocks.pop(i)
                 self._record_action("remove", {"clock": removed})
                 return True
@@ -61,26 +66,28 @@ class UserState:
         if not self.clocks:
             return None
 
-        names = [clock.name for clock in self.clocks]
-        # Exact match first
+        query = query.lower().strip()
+
+        # Exact match first (case insensitive)
         for clock in self.clocks:
-            if clock.name.lower() == query.lower():
+            if clock.name.lower() == query:
                 return clock
 
-        # Fuzzy match with minimum similarity threshold
+        # Substring match (more restrictive)
+        substring_matches = [
+            clock for clock in self.clocks if query in clock.name.lower()
+        ]
+        if len(substring_matches) == 1:
+            return substring_matches[0]
+
+        # Fuzzy match with higher threshold (0.6 instead of 0.3)
+        names = [clock.name for clock in self.clocks]
         matches = get_close_matches(
-            query.lower(), [name.lower() for name in names], n=1, cutoff=0.3
+            query, [name.lower() for name in names], n=1, cutoff=0.6
         )
         if matches:
             matched_name = names[[name.lower() for name in names].index(matches[0])]
             return next(clock for clock in self.clocks if clock.name == matched_name)
-
-        # Try substring matching as fallback
-        substring_matches = [
-            clock for clock in self.clocks if query.lower() in clock.name.lower()
-        ]
-        if len(substring_matches) == 1:
-            return substring_matches[0]
 
         return None
 
@@ -116,14 +123,19 @@ class UserState:
                 clock.progress = data["old_progress"]
         elif action_type == "remove":
             self.clocks.append(data["clock"])
+        elif action_type == "clear_all":
+            # Restore all removed clocks
+            self.clocks.extend(data["removed_clocks"])
 
         return True
 
-    def clear_non_persistent(self) -> int:
-        """Remove all non-persistent clocks."""
-        count = len([c for c in self.clocks if not c.persist])
+    def clear_non_persistent(self) -> Tuple[int, List[Clock]]:
+        """Remove all non-persistent clocks and return count and removed clocks."""
+        removed = [c for c in self.clocks if not c.persist]
         self.clocks = [c for c in self.clocks if c.persist]
-        return count
+        if removed:
+            self._record_action("clear_all", {"removed_clocks": removed})
+        return len(removed), removed
 
     def _record_action(self, action_type: str, data: dict) -> None:
         """Record action for undo functionality."""

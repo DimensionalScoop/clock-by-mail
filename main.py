@@ -21,10 +21,12 @@ from renderer import ClockRenderer
 class ClockBot:
     """Main bot controller."""
 
-    def __init__(self, token: str):
+    def __init__(self, token: str, send_svg: bool = False, transparent_bg: bool = True):
         self.application = Application.builder().token(token).build()
         self.user_states: Dict[int, UserState] = {}
         self.renderer = ClockRenderer()
+        self.send_svg = send_svg  # Config flag for SVG vs PNG
+        self.transparent_bg = transparent_bg  # Config flag for transparent background
         self.commands = {}  # Store command info for help
         self._setup_handlers()
 
@@ -201,7 +203,7 @@ class ClockBot:
         user_state = self._get_user_state(update.effective_user.id)
 
         if context.args and context.args[0] in ["--all", "—all"]:
-            count = user_state.clear_non_persistent()
+            count, removed = user_state.clear_non_persistent()
             await update.message.reply_text(f"Removed {count} non-persistent clocks")
         elif context.args:
             clock_name = " ".join(context.args)
@@ -225,8 +227,16 @@ class ClockBot:
 
         svg_content = self.renderer.generate_svg(user_state.clocks)
         if svg_content:
-            png_data = self.renderer.svg_to_png(svg_content)
-            await update.message.reply_photo(photo=io.BytesIO(png_data))
+            if self.send_svg:
+                # Send as SVG document
+                svg_bytes = svg_content.encode("utf-8")
+                await update.message.reply_document(
+                    document=io.BytesIO(svg_bytes), filename="clocks.svg"
+                )
+            else:
+                # Send as PNG image
+                png_data = self.renderer.svg_to_png(svg_content, self.transparent_bg)
+                await update.message.reply_photo(photo=io.BytesIO(png_data))
 
     def run(self) -> None:
         """Start the bot."""
@@ -238,7 +248,10 @@ if __name__ == "__main__":
     with open(token_file) as f:
         token = f.readline().strip()
 
-    bot = ClockBot(token)
+    # Configuration options
+    SEND_SVG = False  # Set to True to send SVG files instead of PNG images
+    TRANSPARENT_BG = True  # Set to False for white background in PNGs
 
+    bot = ClockBot(token, send_svg=SEND_SVG, transparent_bg=TRANSPARENT_BG)
     print("Starting Blades in the Dark Clock Bot...")
     bot.run()

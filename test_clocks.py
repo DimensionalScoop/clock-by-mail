@@ -190,10 +190,16 @@ class TestUserState:
         state.add_clock(Clock("Persistent", 6, persist=True))
         state.add_clock(Clock("Another Regular", 4))
 
-        count = state.clear_non_persistent()
+        count, removed = state.clear_non_persistent()
         assert count == 2
+        assert len(removed) == 2
         assert len(state.clocks) == 1
         assert state.clocks[0].name == "Persistent"
+
+        # Test undo of clear all
+        undone = state.undo_last_action()
+        assert undone is True
+        assert len(state.clocks) == 3  # All clocks restored
 
     def test_history_limit(self):
         state = UserState()
@@ -268,15 +274,20 @@ class TestClockRenderer:
     def test_clock_colors(self):
         renderer = ClockRenderer()
 
-        # Test color generation with different counts
-        color1 = renderer._get_clock_color(0, 3)
-        color2 = renderer._get_clock_color(1, 3)
-        color3 = renderer._get_clock_color(2, 3)
+        # Test consistent coloring based on name
+        clock1 = Clock("Test Clock", 4)
+        clock2 = Clock("Another Clock", 6)
+        clock3 = Clock("Test Clock", 4)  # Same name as clock1
 
-        # Colors should be different
+        color1 = renderer._get_clock_color(clock1)
+        color2 = renderer._get_clock_color(clock2)
+        color3 = renderer._get_clock_color(clock3)
+
+        # Same name should give same color
+        assert color1 == color3
+
+        # Different names should give different colors (high probability)
         assert color1 != color2
-        assert color2 != color3
-        assert color1 != color3
 
         # All should be valid hex colors
         for color in [color1, color2, color3]:
@@ -284,10 +295,15 @@ class TestClockRenderer:
             assert len(color) == 7
             int(color[1:], 16)  # Should not raise exception
 
-        # Test single clock case
-        single_color = renderer._get_clock_color(0, 1)
-        assert single_color.startswith("#")
-        assert len(single_color) == 7
+    def test_clock_color_seed(self):
+        # Test that clock color seed is generated consistently
+        clock = Clock("Test", 4)
+        assert clock.color_seed is not None
+        assert isinstance(clock.color_seed, int)
+
+        # Same name should give same seed
+        clock2 = Clock("Test", 6)
+        assert clock.color_seed == clock2.color_seed
 
     def test_save_svg_file(self):
         clocks = [Clock("Save Test", 4, progress=2)]
@@ -308,9 +324,15 @@ class TestClockRenderer:
         clocks = [Clock("PNG Test", 6, progress=3)]
         svg = self.renderer.generate_svg(clocks)
 
-        png_data = self.renderer.svg_to_png(svg)
+        # Test with white background
+        png_data = self.renderer.svg_to_png(svg, transparent_bg=False)
         assert isinstance(png_data, bytes)
         assert len(png_data) > 0
+
+        # Test with transparent background
+        png_data_transparent = self.renderer.svg_to_png(svg, transparent_bg=True)
+        assert isinstance(png_data_transparent, bytes)
+        assert len(png_data_transparent) > 0
 
     def test_generate_sample_images(self):
         """Generate sample images for visual inspection."""
@@ -370,7 +392,9 @@ class TestClockRenderer:
                 # Save PNG if possible
                 try:
                     png_filename = self.output_dir / f"sample_{name}.png"
-                    self.renderer.save_png_to_file(svg, str(png_filename))
+                    self.renderer.save_png_to_file(
+                        svg, str(png_filename), transparent_bg=True
+                    )
                 except ImportError:
                     pass  # cairosvg not available
 
