@@ -2,10 +2,17 @@
 
 import asyncio
 import io
+import re
 from typing import Dict
 
 from telegram import Update
-from telegram.ext import Application, CommandHandler, ContextTypes
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    filters,
+)
 
 from models import Clock, UserState
 from renderer import ClockRenderer
@@ -18,31 +25,93 @@ class ClockBot:
         self.application = Application.builder().token(token).build()
         self.user_states: Dict[int, UserState] = {}
         self.renderer = ClockRenderer()
+        self.commands = {}  # Store command info for help
         self._setup_handlers()
 
     def _setup_handlers(self) -> None:
         """Register command handlers."""
         handlers = [
-            ("create", self.create_clock),
-            ("new", self.create_clock),
-            ("c", self.create_clock),
-            ("clock", self.create_clock),
-            ("tick", self.tick_clock),
-            ("undo", self.undo_action),
-            ("clear", self.clear_clocks),
-            ("remove", self.clear_clocks),
-            ("rm", self.clear_clocks),
-            ("delete", self.clear_clocks),
+            (
+                "create",
+                self.create_clock,
+                "Create a new clock: /c [size] [name] [--persist]",
+            ),
+            ("new", self.create_clock, "Create a new clock (alias for /create)"),
+            ("c", self.create_clock, "Create a new clock (short form)"),
+            ("tick", self.tick_clock, "Advance a clock: /tick [amount] [name]"),
+            ("undo", self.undo_action, "Undo the last action"),
+            (
+                "clear",
+                self.clear_clocks,
+                "Remove clock(s): /clear [name] or /clear --all",
+            ),
+            ("remove", self.clear_clocks, "Remove a clock (alias for /clear)"),
+            ("rm", self.clear_clocks, "Remove a clock (short form)"),
+            ("delete", self.clear_clocks, "Delete a clock (alias for /clear)"),
+            ("help", self.show_help, "Show this help message"),
         ]
 
-        for command, handler in handlers:
+        for command, handler, description in handlers:
             self.application.add_handler(CommandHandler(command, handler))
+            self.commands[command] = description
 
-    def _get_user_state(self, user_id: int) -> UserState:
+        # Handle unknown commands
+        self.application.add_handler(
+            MessageHandler(filters.COMMAND, self.unknown_command)
+        )
+
+    def _parse_flags(self, args: list) -> tuple:
+        """Parse flags from arguments, supporting both -- and — symbols."""
+        persist = False
+        cleaned_args = []
+
+        for arg in args:
+            if arg in ["--persist", "—persist"]:
+                persist = True
+            else:
+                cleaned_args.append(arg)
+
+        return cleaned_args, persist
         """Get or create user state."""
         if user_id not in self.user_states:
             self.user_states[user_id] = UserState()
         return self.user_states[user_id]
+
+    async def show_help(
+        self, update: Update, context: ContextTypes.DEFAULT_TYPE
+    ) -> None:
+        """Show help message with all available commands."""
+        help_text = "🎲 **Blades in the Dark Clock Bot**\n\n"
+        help_text += "**Available Commands:**\n"
+
+        # Group similar commands
+        main_commands = ["c", "tick", "undo", "clear", "help"]
+
+        for cmd in main_commands:
+            if cmd in self.commands:
+                help_text += f"/{cmd} - {self.commands[cmd]}\n"
+
+        help_text += "\n**Examples:**\n"
+        help_text += "`/c 6 Room catches on fire --persist`\n"
+        help_text += "`/tick 2 fire`\n"
+        help_text += "`/undo`\n"
+        help_text += "`/clear --all`\n"
+
+        help_text += "\n**Notes:**\n"
+        help_text += "• Use fuzzy matching for clock names (e.g., 'fire' matches 'Room catches on fire')\n"
+        help_text += "• Persistent clocks (--persist) survive /clear --all\n"
+        help_text += "• Default clock size is 4 segments\n"
+
+        await update.message.reply_text(help_text, parse_mode="Markdown")
+
+    async def unknown_command(
+        self, update: Update, context: ContextTypes.DEFAULT_TYPE
+    ) -> None:
+        """Handle unknown commands."""
+        command = update.message.text.split()[0][1:]  # Remove leading /
+        await update.message.reply_text(
+            f"Unknown command: /{command}\nUse /help to see available commands."
+        )
 
     async def create_clock(
         self, update: Update, context: ContextTypes.DEFAULT_TYPE
@@ -52,10 +121,7 @@ class ClockBot:
             await update.message.reply_text("Usage: /c [size] [name] [--persist]")
             return
 
-        args = context.args[:]
-        persist = "--persist" in args
-        if persist:
-            args.remove("--persist")
+        args, persist = self._parse_flags(context.args)
 
         # Parse size (optional, defaults to 4)
         size = 4
@@ -72,8 +138,8 @@ class ClockBot:
         name = " ".join(name_parts)
         user_state = self._get_user_state(update.effective_user.id)
 
-        # Check for duplicate names
-        if user_state.find_clock(name):
+        # Check for exact duplicate names (case insensitive, stripped)
+        if user_state.has_clock_exact(name):
             await update.message.reply_text(f"Clock '{name}' already exists")
             return
 
@@ -132,7 +198,7 @@ class ClockBot:
         """Handle /clear, /remove, /rm, /delete commands."""
         user_state = self._get_user_state(update.effective_user.id)
 
-        if context.args and context.args[0] == "--all":
+        if context.args and context.args[0] in ["--all", "—all"]:
             count = user_state.clear_non_persistent()
             await update.message.reply_text(f"Removed {count} non-persistent clocks")
         elif context.args:
@@ -171,5 +237,6 @@ if __name__ == "__main__":
         token = f.readline().strip()
 
     bot = ClockBot(token)
+
     print("Starting Blades in the Dark Clock Bot...")
     bot.run()

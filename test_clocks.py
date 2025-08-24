@@ -69,7 +69,18 @@ class TestUserState:
         assert len(state.history) == 1
         assert state.history[0][0] == "create"
 
-    def test_find_clock_exact(self):
+    def test_exact_name_matching(self):
+        state = UserState()
+        state.add_clock(Clock("Room Fire", 6))
+
+        # Exact matches
+        assert state.has_clock_exact("Room Fire") is True
+        assert state.has_clock_exact("room fire") is True  # Case insensitive
+        assert state.has_clock_exact(" Room Fire ") is True  # Stripped
+
+        # Non-exact matches should fail
+        assert state.has_clock_exact("Fire") is False
+        assert state.has_clock_exact("Room") is False
         state = UserState()
         clock = Clock("Room Fire", 6)
         state.add_clock(clock)
@@ -245,14 +256,33 @@ class TestClockRenderer:
         # Test edge cases for segment rendering
         renderer = ClockRenderer()
 
-        # Single segment (360 degrees)
-        path = renderer._create_segment(100, 100, 50, 0, 360, True)
+        # Single segment (360 degrees) with color
+        path = renderer._create_segment(100, 100, 50, 0, 360, True, "#ff0000")
         assert "M 100 100" in path
-        assert 'fill="#4CAF50"' in path
+        assert 'fill="#ff0000"' in path
 
         # Unfilled segment
-        path = renderer._create_segment(100, 100, 50, 0, 90, False)
+        path = renderer._create_segment(100, 100, 50, 0, 90, False, "#ff0000")
         assert 'fill="none"' in path
+
+    def test_clock_colors(self):
+        renderer = ClockRenderer()
+
+        # Test color generation
+        color1 = renderer._get_clock_color(0, 3)
+        color2 = renderer._get_clock_color(1, 3)
+        color3 = renderer._get_clock_color(2, 3)
+
+        # Colors should be different
+        assert color1 != color2
+        assert color2 != color3
+        assert color1 != color3
+
+        # All should be valid hex colors
+        for color in [color1, color2, color3]:
+            assert color.startswith("#")
+            assert len(color) == 7
+            int(color[1:], 16)  # Should not raise exception
 
     def test_save_svg_file(self):
         clocks = [Clock("Save Test", 4, progress=2)]

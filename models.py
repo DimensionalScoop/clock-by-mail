@@ -49,7 +49,12 @@ class UserState:
                 return True
         return False
 
-    def find_clock(self, query: str) -> Optional[Clock]:
+    def has_clock_exact(self, name: str) -> bool:
+        """Check if clock exists using exact name matching."""
+        name_normalized = name.lower().strip()
+        return any(
+            clock.name.lower().strip() == name_normalized for clock in self.clocks
+        )
         """Find clock using fuzzy matching."""
         if not self.clocks:
             return None

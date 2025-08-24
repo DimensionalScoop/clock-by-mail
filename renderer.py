@@ -1,5 +1,6 @@
 """SVG rendering for Blades in the Dark clocks."""
 
+import colorsys
 import math
 from typing import List, Optional
 
@@ -20,6 +21,21 @@ class ClockRenderer:
     CLOCK_SPACING = 140
     ROW_HEIGHT = 160
     MARGIN = 20
+
+    def _get_clock_color(self, clock_index: int, total_clocks: int) -> str:
+        """Generate a muted color for a clock based on its index."""
+        if total_clocks == 1:
+            hue = 0.6  # Blue for single clock
+        else:
+            hue = clock_index / max(total_clocks - 1, 1)  # Spread across hue spectrum
+
+        # Muted colors: moderate saturation, good lightness
+        saturation = 0.6
+        lightness = 0.5
+
+        rgb = colorsys.hls_to_rgb(hue, lightness, saturation)
+        rgb_int = tuple(int(c * 255) for c in rgb)
+        return f"#{rgb_int[0]:02x}{rgb_int[1]:02x}{rgb_int[2]:02x}"
 
     def generate_svg(self, clocks: List[Clock]) -> Optional[str]:
         """Generate SVG representation of all clocks."""
@@ -44,15 +60,27 @@ class ClockRenderer:
             for col, clock in enumerate(group):
                 x = self.MARGIN + col * self.CLOCK_SPACING + self.CLOCK_SIZE // 2
                 y = self.MARGIN + row * self.ROW_HEIGHT + self.CLOCK_SIZE // 2
-                svg_parts.append(self._render_clock(clock, x, y))
+                # Calculate global clock index for consistent colors
+                global_index = sum(len(g) for g in groups[:row]) + col
+                svg_parts.append(
+                    self._render_clock(clock, x, y, global_index, len(clocks))
+                )
 
         svg_parts.append("</svg>")
         return "".join(svg_parts)
 
-    def _render_clock(self, clock: Clock, center_x: int, center_y: int) -> str:
+    def _render_clock(
+        self,
+        clock: Clock,
+        center_x: int,
+        center_y: int,
+        clock_index: int,
+        total_clocks: int,
+    ) -> str:
         """Render a single clock as SVG elements."""
         radius = self.CLOCK_SIZE // 2
         parts = []
+        color = self._get_clock_color(clock_index, total_clocks)
 
         # Outer circle
         parts.append(
@@ -70,7 +98,13 @@ class ClockRenderer:
 
                 parts.append(
                     self._create_segment(
-                        center_x, center_y, radius, start_angle, end_angle, filled
+                        center_x,
+                        center_y,
+                        radius,
+                        start_angle,
+                        end_angle,
+                        filled,
+                        color,
                     )
                 )
 
@@ -95,6 +129,7 @@ class ClockRenderer:
         start_angle: float,
         end_angle: float,
         filled: bool,
+        color: str,
     ) -> str:
         """Create SVG path for a clock segment."""
         # Convert to radians
@@ -110,7 +145,7 @@ class ClockRenderer:
         # Large arc flag for segments > 180 degrees
         large_arc = "1" if end_angle - start_angle > 180 else "0"
 
-        fill_color = "#4CAF50" if filled else "none"
+        fill_color = color if filled else "none"
         stroke_color = "#333"
 
         path = (
